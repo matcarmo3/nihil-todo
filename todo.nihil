@@ -1,0 +1,103 @@
+// todo.nihil — a tiny to-do list for the terminal, written in Nihil.
+// Tasks live in a fixed-width table file (tasks.dat).
+
+TASK = @[id: INT(6); done: BOOL; title: STRING(60)];
+FILE = "tasks.dat";
+
+// ---------- helpers ----------
+
+load() { : TASK @? FILE; }
+
+next_id(rows = [TASK()]) {
+    top = 0;
+    i = 0;
+    * i < #rows {
+        rows[i].id > top { top = rows[i].id; }
+        i = i + 1;
+    }
+    : top + 1;
+}
+
+find(rows = [TASK()], id = 0) {
+    i = 0;
+    * i < #rows {
+        rows[i].id == id { : i; }
+        i = i + 1;
+    }
+    : _;
+}
+
+// ---------- commands ----------
+
+list() {
+    rows = load();
+    #rows == 0 { >> "  (no tasks yet)\n"; : ; }
+    pending = 0;
+    i = 0;
+    * i < #rows {
+        t = rows[i];
+        mark = "[ ]";
+        t.done { mark = "[x]"; } || { pending = pending + 1; }
+        >> "  " + $t.id + ". " + mark + " " + t.title + "\n";
+        i = i + 1;
+    }
+    >> "  " + $pending + " pending / " + $#rows + " total\n";
+}
+
+add() {
+    >> "Title: ";
+    title = "";
+    << title;
+    title = title.trim();
+    title == "" { >> "Empty title, nothing added.\n"; : ; }
+    #title > 60 { >> "Title too long (max 60 bytes).\n"; : ; }
+    rows = load();
+    id = next_id(rows);
+    @+>> FILE, TASK(id, false, title);
+    >> "Added #" + $id + ".\n";
+}
+
+ask_id() {
+    >> "Task id: ";
+    text = "";
+    << text;
+    : text.trim().int() || 0;
+}
+
+toggle() {
+    id = ask_id();
+    rows = load();
+    at? = find(rows, id);
+    at == _ { >> "Task #" + $id + " not found.\n"; : ; }
+    i = at || 0;
+    rows[i].done = !rows[i].done;
+    @>> FILE, rows;
+    >> "Task #" + $id + " updated.\n";
+}
+
+remove() {
+    target = ask_id();
+    rows = load();
+    at? = find(rows, target);
+    at == _ { >> "Task #" + $target + " not found.\n"; : ; }
+    @>> FILE, rows.where(id != target);         // inside where, a bare name is a field
+    >> "Task #" + $target + " removed.\n";
+}
+
+// ---------- main loop ----------
+
+>> "== Nihil To-Do ==\n";
+running = true;
+* running {
+    >> "\n[l]ist  [a]dd  [t]oggle  [r]emove  [q]uit > ";
+    cmd = "";
+    << cmd;
+    cmd = cmd.trim().lower();
+    cmd == "l" { list(); }
+    || cmd == "a" { add(); }
+    || cmd == "t" { toggle(); }
+    || cmd == "r" { remove(); }
+    || cmd == "q" || cmd == "" { running = false; }
+    || { >> "Unknown option: " + cmd + "\n"; }
+}
+>> "Bye!\n";
